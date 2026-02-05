@@ -218,11 +218,11 @@ class MockLLM:
   "files": [
     {
       "path": "src/app.py",
-      "content": "from flask import Flask, jsonify\\n\\napp = Flask(__name__)\\n\\n@app.route('/')\\ndef hello():\\n    return jsonify({\\'message\\': \\'Hello World\\'})\\n\\nif __name__ == \\'__main__\\':\\n    app.run(debug=True)"
+      "content": "from flask import Flask, jsonify\\n\\napp = Flask(__name__)\\n\\n@app.route('/')\\ndef hello():\\n    return jsonify({'message': 'Hello World'})\\n\\nif __name__ == '__main__':\\n    app.run(debug=True)"
     },
     {
       "path": "tests/test_app.py",
-      "content": "import pytest\\nfrom src.app import app\\n\\n@pytest.fixture\\ndef client():\\n    with app.test_client() as client:\\n        yield client\\n\\ndef test_hello(client):\\n    response = client.get('/')\\n    assert response.status_code == 200\\n    assert b\\'Hello World\\' in response.data"
+      "content": "import pytest\\nfrom src.app import app\\n\\n@pytest.fixture\\ndef client():\\n    with app.test_client() as client:\\n        yield client\\n\\ndef test_hello(client):\\n    response = client.get('/')\\n    assert response.status_code == 200\\n    assert b'Hello World' in response.data"
     }
   ],
   "notes": "Created a basic Flask app with test"
@@ -291,6 +291,7 @@ You MUST output ONLY valid JSON (no markdown, no extra text).
 
 Schema:
 {
+  "thinking": "Reasoning about the bug and fix...",
   "action": "write_files",
   "files": [{"path": "filename.py", "content": "FULL updated file content"}],
   "notes": "short note about what was fixed"
@@ -340,6 +341,14 @@ def safe_project_path(rel_project: str) -> str:
     ws = os.path.abspath(WORKSPACE_DIR)
     if not abs_path.startswith(ws + os.sep) and abs_path != ws:
         raise ValueError("Project path must be inside workspace/")
+    return abs_path
+
+def safe_validate_path(path: str) -> str:
+    """Validate that an absolute path is inside WORKSPACE_DIR."""
+    abs_path = os.path.abspath(path)
+    ws = os.path.abspath(WORKSPACE_DIR)
+    if not abs_path.startswith(ws + os.sep) and abs_path != ws:
+        raise ValueError(f"Path must be inside workspace/: {path}")
     return abs_path
 
 def run_cmd(cmd: str, cwd: str, timeout: int = 240) -> tuple[int, str]:
@@ -766,7 +775,7 @@ def agent_fix_single_file(file_path: str, error_log: str, instruction: str = "",
             file_context=file_context
         )
         
-        return {"success": True, "files_updated": len(files), "notes": spec.get("notes", "")}
+        return {"success": True, "files_updated": len(files), "notes": spec.get("notes", ""), "thinking": spec.get("thinking", "")}
         
     except Exception as e:
         log(f"❌ Error processing fix: {e}")
@@ -1138,6 +1147,55 @@ def setup_check():
         "workspace": WORKSPACE_DIR
     })
 
+@app.route("/api/file/content", methods=["GET"])
+def api_file_content():
+    """Get content of a file."""
+    file_path = request.args.get("file_path", "").strip()
+    if not file_path:
+        return jsonify({"error": "file_path required"}), 400
+
+    try:
+        # Validate path
+        safe_path = safe_validate_path(file_path)
+
+        if not os.path.exists(safe_path):
+            return jsonify({"error": "File not found"}), 404
+
+        with open(safe_path, "r", encoding="utf-8", errors="ignore") as f:
+            content = f.read()
+
+        return jsonify({"content": content, "path": safe_path})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 403
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/file/save", methods=["POST"])
+def api_file_save():
+    """Save content to a file."""
+    data = request.get_json(force=True)
+    file_path = data.get("file_path", "").strip()
+    content = data.get("content", "")
+
+    if not file_path:
+        return jsonify({"error": "file_path required"}), 400
+
+    try:
+        # Validate path
+        safe_path = safe_validate_path(file_path)
+
+        # Ensure directory exists
+        os.makedirs(os.path.dirname(safe_path), exist_ok=True)
+
+        with open(safe_path, "w", encoding="utf-8") as f:
+            f.write(content)
+
+        return jsonify({"success": True, "path": safe_path})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 403
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 if __name__ == "__main__":
     print("\n" + "="*60)
     print("Smart Coding Agent Starting...")
@@ -1154,5 +1212,14 @@ if __name__ == "__main__":
     print("Check setup at: http://127.0.0.1:5000/api/setup/check")
     print("="*60 + "\n")
     
+    # Fix for Windows Error 6 (The handle is invalid) in some environments
+    import sys
+    if sys.platform.startswith("win"):
+        try:
+            from flask import cli
+            cli.show_server_banner = lambda *args: None
+        except ImportError:
+            pass
+
     # CRITICAL FIX: use_reloader=False prevents Windows Error 6
     app.run(host="127.0.0.1", port=5000, debug=True, use_reloader=False)
