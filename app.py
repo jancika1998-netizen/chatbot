@@ -1212,5 +1212,14 @@ if __name__ == "__main__":
     print("Check setup at: http://127.0.0.1:5000/api/setup/check")
     print("="*60 + "\n")
     
+    # Fix for Windows Error 6 (The handle is invalid) in some environments
+    import sys
+    if sys.platform.startswith("win"):
+        try:
+            from flask import cli
+            cli.show_server_banner = lambda *args: None
+        except ImportError:
+            pass
+
     # CRITICAL FIX: use_reloader=False prevents Windows Error 6
     app.run(host="127.0.0.1", port=5000, debug=True, use_reloader=False)
