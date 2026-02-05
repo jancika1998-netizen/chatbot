@@ -2,39 +2,74 @@
 <html>
 <head>
   <meta charset="utf-8"/>
-  <title>Local Coding Dashboard (Qwen GGUF)</title>
+  <title>Smart Coding Agent (Jules)</title>
   <style>
-    body { font-family: Arial, sans-serif; margin:0; background:#f6f6f6; }
-    .container { max-width: 1150px; margin:0 auto; padding:16px; }
-    .tabs { display:flex; gap:8px; margin: 10px 0 12px; }
-    .tab { padding:10px 14px; border-radius:10px; background:#fff; border:1px solid #ddd; cursor:pointer; }
-    .tab.active { background:#111; color:#fff; border-color:#111; }
-    .panel { background:#fff; border:1px solid #ddd; border-radius:12px; padding:12px; }
-    .row { display:flex; gap:12px; }
-    .col { flex:1; }
-    textarea, input, select { width:100%; padding:10px; border-radius:10px; border:1px solid #ddd; font-size:14px; }
-    button { padding:10px 14px; border-radius:10px; border:1px solid #111; background:#111; color:#fff; cursor:pointer; }
-    button.secondary { background:#fff; color:#111; border-color:#ddd; }
-    .chatbox { height: 380px; overflow:auto; background:#fafafa; border:1px solid #eee; border-radius:12px; padding:10px; white-space:pre-wrap; }
-    .logs { height: 480px; overflow:auto; background:#0b1020; color:#d7e0ff; border-radius:12px; padding:10px; white-space:pre-wrap; }
-    .muted { color:#666; font-size:12px; }
-    .ok { color:#0a7; font-weight:bold; }
-    .bad { color:#c33; font-weight:bold; }
-    #fileUpload { 
-      width: 100%; 
-      padding: 8px; 
-      border: 2px dashed #ddd; 
-      border-radius: 10px; 
-      background: #fafafa;
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #c9d1d9;
+      --accent: #58a6ff;
+      --secondary: #21262d;
+      --input-bg: #0d1117;
+      --logs-bg: #0d1117;
+      --success: #238636;
+      --error: #da3633;
+    }
+    body { font-family: 'Segoe UI', Inter, -apple-system, BlinkMacSystemFont, sans-serif; margin:0; background:var(--bg); color:var(--text); }
+    .container { max-width: 1400px; margin:0 auto; padding:20px; }
+    h2 { margin-top: 0; color: var(--accent); }
+    .tabs { display:flex; gap:10px; margin: 20px 0; }
+    .tab { padding:12px 18px; border-radius:6px; background:var(--panel); border:1px solid var(--border); cursor:pointer; font-weight: 500; transition: all 0.2s; }
+    .tab:hover { background: var(--secondary); }
+    .tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .panel { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:20px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+    .row { display:flex; gap:20px; }
+    .col { flex:1; display: flex; flex-direction: column; gap: 10px; }
+    textarea, input, select { width:100%; padding:12px; border-radius:6px; border:1px solid var(--border); background:var(--input-bg); color:var(--text); font-family: inherit; box-sizing: border-box; }
+    textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    button { padding:10px 16px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; font-weight: 600; transition: background 0.2s; }
+    button:hover { opacity: 0.9; }
+    button.secondary { background:var(--secondary); color:var(--text); border-color:var(--border); }
+    button.secondary:hover { background: #30363d; }
+
+    .chatbox { height: 500px; overflow:auto; background:var(--input-bg); border:1px solid var(--border); border-radius:8px; padding:15px; white-space:pre-wrap; }
+    .logs { height: 500px; overflow:auto; background:var(--logs-bg); color:#8b949e; border:1px solid var(--border); border-radius:8px; padding:15px; white-space:pre-wrap; font-family: 'Fira Code', monospace; font-size: 13px; }
+    .muted { color:#8b949e; font-size:13px; }
+    .ok { color:var(--success); font-weight:bold; }
+    .bad { color:var(--error); font-weight:bold; }
+
+    #fileUpload {
+      width: 100%;
+      padding: 12px;
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      background: var(--input-bg);
       box-sizing: border-box;
+      cursor: pointer;
+    }
+    #codeEditor {
+        font-family: 'Fira Code', monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre;
+        overflow: auto;
+        background: #0d1117;
+    }
+    .thinking-block {
+        border-left: 3px solid var(--accent);
+        padding-left: 10px;
+        margin: 10px 0;
+        color: #a5d6ff;
+        font-style: italic;
     }
   </style>
 </head>
 <body>
 <div class="container">
-  <h2>Local Coding Dashboard (Qwen2.5 Coder GGUF)</h2>
-  <div class="muted">
-    Put projects inside <b>workspace/</b>. Use "Connect project" to run checks and auto-fix bugs.
+  <div style="display: flex; justify-content: space-between; align-items: center;">
+      <h2>Smart Coding Agent (Jules)</h2>
+      <div id="statusIndicator" class="muted">Ready</div>
   </div>
 
   <div class="tabs">
@@ -47,9 +82,9 @@
   <!-- CHAT -->
   <div class="panel" id="panelChat">
     <div class="chatbox" id="chatBox"></div>
-    <div class="row" style="margin-top:10px;">
+    <div class="row" style="margin-top:15px;">
       <div class="col"><input id="chatInput" placeholder="Type message and press Enter..." /></div>
-      <div style="width:180px; display:flex; gap:8px;">
+      <div style="width:200px; display:flex; gap:10px;">
         <button onclick="sendChat()">Send</button>
         <button class="secondary" onclick="resetChat()">Reset</button>
       </div>
@@ -62,13 +97,13 @@
       <div class="col">
         <div class="muted">Project name (folder prefix)</div>
         <input id="buildName" value="my_app"/>
-        <div class="muted" style="margin-top:10px;">Describe what to build</div>
+        <div class="muted">Describe what to build</div>
         <textarea id="buildTask" rows="10" placeholder="Example: Create a Flask app in src/main.py with route /hello returning JSON. Add pytest tests."></textarea>
-        <div style="display:flex; gap:8px; margin-top:10px;">
-          <button onclick="startBuild()">Build</button>
+        <div style="display:flex; gap:10px;">
+          <button onclick="startBuild()">Build Project</button>
           <button class="secondary" onclick="clearLogs()">Clear Logs</button>
         </div>
-        <div class="muted" id="buildStatus" style="margin-top:8px;"></div>
+        <div class="muted" id="buildStatus"></div>
       </div>
       <div class="col">
         <div class="muted">Live logs</div>
@@ -83,20 +118,16 @@
       <div class="col">
         <div class="muted">Select project inside workspace/</div>
         <select id="projectSelect"></select>
-        <div class="muted" style="margin-top:10px;">Instruction (optional)</div>
+        <div class="muted">Instruction (optional)</div>
         <textarea id="fixInstruction" rows="6" placeholder="Example: Fix failing tests. Keep tests. Make ruff pass."></textarea>
 
-        <div style="display:flex; gap:8px; margin-top:10px;">
+        <div style="display:flex; gap:10px;">
           <button onclick="startCheck()">Run Checks</button>
           <button onclick="startFix()">Auto Fix</button>
-          <button class="secondary" onclick="refreshProjects()">Refresh</button>
+          <button class="secondary" onclick="refreshProjects()">Refresh List</button>
           <button class="secondary" onclick="clearLogs()">Clear Logs</button>
         </div>
-        <div class="muted" id="fixStatus" style="margin-top:8px;"></div>
-
-        <div class="muted" style="margin-top:10px;">
-          Tip: copy any existing folder into <b>workspace/</b>, then refresh and select it.
-        </div>
+        <div class="muted" id="fixStatus"></div>
       </div>
       <div class="col">
         <div class="muted">Live logs</div>
@@ -108,35 +139,36 @@
   <!-- SINGLE FILE FIX -->
   <div class="panel" id="panelSingle" style="display:none;">
     <div class="row">
-      <div class="col">
+      <div class="col" style="flex: 0 0 35%;">
         <div class="muted">Upload Python File</div>
         <input type="file" id="fileUpload" accept=".py">
-        <button onclick="uploadFile()" style="margin-top:8px; width: 100%;">Upload File</button>
-        
-        <div class="muted" style="margin-top:20px;">Or select uploaded file:</div>
-        <select id="uploadedFiles" style="margin-bottom:10px; width: 100%;"></select>
-        <button onclick="refreshUploadedFiles()" style="width: 100%;">Refresh List</button>
-        
-        <div class="muted" style="margin-top:20px;">Error Logs (optional - will analyze if empty)</div>
-        <textarea id="singleErrorLog" rows="8" placeholder="Paste error logs here, or leave empty to analyze the file automatically." style="width: 100%;"></textarea>
-        
-        <div class="muted" style="margin-top:10px;">Instructions (optional)</div>
-        <textarea id="singleInstruction" rows="4" placeholder="Example: Fix syntax errors, improve code structure, etc." style="width: 100%;"></textarea>
-        
-        <div style="display:flex; gap:8px; margin-top:10px;">
-          <button onclick="analyzeFile()">Analyze File</button>
-          <button onclick="fixSingleFile()">Fix File</button>
-          <button class="secondary" onclick="clearSingleLogs()">Clear Logs</button>
+
+        <div class="muted">Select File to Edit/Fix:</div>
+        <select id="uploadedFiles" onchange="loadFileContent(this.value)"></select>
+
+        <div class="muted">Error Logs (optional)</div>
+        <textarea id="singleErrorLog" rows="6" placeholder="Paste error logs here, or use 'Analyze File' to auto-detect."></textarea>
+
+        <div class="muted">Instructions</div>
+        <textarea id="singleInstruction" rows="3" placeholder="Example: Fix syntax errors..."></textarea>
+
+        <div style="display:flex; gap:10px; flex-wrap: wrap;">
+            <button onclick="analyzeFile()" style="flex:1;">Analyze</button>
+            <button onclick="fixSingleFile()" style="flex:1;">Fix File</button>
+            <button class="secondary" onclick="clearSingleLogs()" style="flex:0;">Clear</button>
         </div>
-        <div class="muted" id="singleStatus" style="margin-top:8px;"></div>
+        <div class="muted" id="singleStatus"></div>
       </div>
-      
+
       <div class="col">
-        <div class="muted">Analysis & Fix Logs</div>
-        <div class="logs" id="singleLogs"></div>
-        
-        <div class="muted" style="margin-top:10px;">File Preview</div>
-        <textarea id="filePreview" rows="10" readonly style="width:100%; font-family:monospace; font-size:12px; background:#fafafa; height: 200px;"></textarea>
+        <div class="muted" style="display:flex; justify-content:space-between;">
+            <span>Code Editor</span>
+            <button class="secondary" onclick="saveFile()" style="padding: 4px 10px; font-size: 12px;">Save Changes</button>
+        </div>
+        <textarea id="codeEditor" rows="18" placeholder="Select a file to view and edit code..."></textarea>
+
+        <div class="muted">Agent Logs & Thinking</div>
+        <div class="logs" id="singleLogs" style="height: 200px;"></div>
       </div>
     </div>
   </div>
@@ -145,36 +177,30 @@
 
 <script>
 function showTab(which){
-  // Hide all panels
-  document.getElementById("panelChat").style.display = "none";
-  document.getElementById("panelBuild").style.display = "none";
-  document.getElementById("panelFix").style.display = "none";
-  document.getElementById("panelSingle").style.display = "none";
-  
-  // Remove active class from all tabs
-  document.getElementById("tabChat").classList.remove("active");
-  document.getElementById("tabBuild").classList.remove("active");
-  document.getElementById("tabFix").classList.remove("active");
-  document.getElementById("tabSingle").classList.remove("active");
-  
-  // Show selected panel and activate its tab
+  document.querySelectorAll('.panel').forEach(el => el.style.display = 'none');
+  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+
   document.getElementById("panel" + which.charAt(0).toUpperCase() + which.slice(1)).style.display = "block";
   document.getElementById("tab" + which.charAt(0).toUpperCase() + which.slice(1)).classList.add("active");
-  
-  // Refresh relevant data
-  if (which === 'fix') {
-    refreshProjects();
-  } else if (which === 'single') {
-    refreshUploadedFiles();
-  }
+
+  if (which === 'fix') refreshProjects();
+  if (which === 'single') refreshUploadedFiles();
 }
 
-// Initialize with Chat tab
 showTab('chat');
 
-function appendChat(text){
+// --- CHAT ---
+function appendChat(text, isThinking=false){
   const box = document.getElementById("chatBox");
-  box.textContent += text + "\n\n";
+  if(isThinking){
+      text = `<div class="thinking-block">🧠 ${text}</div>`;
+      box.innerHTML += text;
+  } else {
+      const div = document.createElement("div");
+      div.textContent = text;
+      div.style.marginBottom = "10px";
+      box.appendChild(div);
+  }
   box.scrollTop = box.scrollHeight;
 }
 
@@ -194,73 +220,44 @@ async function sendChat(){
     });
     const data = await res.json();
     const box = document.getElementById("chatBox");
-    box.textContent = box.textContent.replace("Assistant: (thinking...)", "Assistant: " + (data.answer || data.error || "No response"));
-    box.scrollTop = box.scrollHeight;
+    // Simple replace for now, ideally handle streaming
+    box.lastChild.textContent = "Assistant: " + (data.answer || data.error || "No response");
   } catch (error) {
     const box = document.getElementById("chatBox");
-    box.textContent = box.textContent.replace("Assistant: (thinking...)", "Assistant: Error: " + error.message);
-    box.scrollTop = box.scrollHeight;
+    box.lastChild.textContent = "Assistant: Error: " + error.message;
   }
 }
 
 async function resetChat(){
-  try {
     await fetch("/api/chat/reset", { method:"POST" });
-    document.getElementById("chatBox").textContent = "";
-  } catch (error) {
-    console.error("Error resetting chat:", error);
-  }
+    document.getElementById("chatBox").innerHTML = "";
 }
+document.getElementById("chatInput").addEventListener("keydown", (e)=>{ if(e.key==="Enter") sendChat(); });
 
-document.getElementById("chatInput").addEventListener("keydown", (e)=>{
-  if(e.key === "Enter") sendChat();
-});
 
-// -------- Projects --------
-async function refreshProjects(){
-  try {
-    const res = await fetch("/api/projects");
-    const data = await res.json();
-    const sel = document.getElementById("projectSelect");
-    sel.innerHTML = "";
-    (data.projects || []).forEach(p=>{
-      const opt = document.createElement("option");
-      opt.value = p; opt.textContent = p;
-      sel.appendChild(opt);
-    });
-    if((data.projects||[]).length === 0){
-      const opt = document.createElement("option");
-      opt.value = ""; opt.textContent = "(no projects in workspace/)";
-      sel.appendChild(opt);
-    }
-  } catch (error) {
-    console.error("Error refreshing projects:", error);
-  }
-}
-
-// -------- Logs helpers --------
-function clearLogs(){
-  document.getElementById("logs").textContent = "";
-  document.getElementById("logs2").textContent = "";
-  document.getElementById("buildStatus").textContent = "";
-  document.getElementById("fixStatus").textContent = "";
-}
-
-function addLogs(elId, text){
+// --- COMMON ---
+function addLogs(elId, text, isHtml=false){
   const el = document.getElementById(elId);
-  el.textContent += text + "\n";
+  if(isHtml){
+      el.innerHTML += text + "\n";
+  } else {
+      el.textContent += text + "\n";
+  }
   el.scrollTop = el.scrollHeight;
 }
+function clearLogs(){
+  ['logs', 'logs2', 'singleLogs'].forEach(id => document.getElementById(id).innerHTML = "");
+  ['buildStatus', 'fixStatus', 'singleStatus'].forEach(id => document.getElementById(id).textContent = "");
+}
 
-// -------- Job polling --------
-let pollTimer = null;
-let lastCount = 0;
+// --- POLLING ---
 let currentJobId = null;
 let currentLogEl = "logs";
+let pollTimer = null;
+let lastCount = 0;
 
 async function poll(){
   if(!currentJobId) return;
-  
   try {
     const res = await fetch("/api/job/status/" + currentJobId);
     const job = await res.json();
@@ -277,30 +274,35 @@ async function poll(){
     }
     lastCount = arr.length;
 
-    if(job.status === "running") return;
-
     if(job.status === "done"){
       const r = job.result || {};
       const ok = r.success === true;
-      const msg = (ok ? "SUCCESS" : "FAILED") + (r.project ? (" | Project: " + r.project) : "");
-      if(currentLogEl === "logs") {
-        document.getElementById("buildStatus").innerHTML = ok ? "<span class='ok'>"+msg+"</span>" : "<span class='bad'>"+msg+"</span>";
-      } else {
-        document.getElementById("fixStatus").innerHTML = ok ? "<span class='ok'>"+msg+"</span>" : "<span class='bad'>"+msg+"</span>";
+      const msg = ok ? "SUCCESS" : "FAILED";
+
+      // DISPLAY THINKING IF AVAILABLE
+      if(r.thinking){
+          addLogs(currentLogEl, `<div class="thinking-block">🧠 Thinking:\n${r.thinking}</div>`, true);
       }
+
+      const statusEl = (currentLogEl === 'logs') ? 'buildStatus' : (currentLogEl === 'logs2' ? 'fixStatus' : 'singleStatus');
+      const el = document.getElementById(statusEl);
+      el.innerHTML = ok ? `<span class="ok">${msg}</span>` : `<span class="bad">${msg}</span>`;
+
+      if(currentLogEl === 'singleLogs' && ok){
+          loadFileContent(document.getElementById('uploadedFiles').value); // Refresh code
+      }
+
       stopPoll();
-      refreshProjects();
+      if(currentLogEl === 'logs2') refreshProjects();
+      if(currentLogEl === 'singleLogs') refreshUploadedFiles();
       return;
     }
 
     if(job.status === "error"){
-      addLogs(currentLogEl, "JOB ERROR: " + job.error);
-      stopPoll();
+        addLogs(currentLogEl, "JOB ERROR: " + job.error);
+        stopPoll();
     }
-  } catch (error) {
-    console.error("Poll error:", error);
-    stopPoll();
-  }
+  } catch (error) { stopPoll(); }
 }
 
 function startPoll(job_id, logEl){
@@ -310,399 +312,171 @@ function startPoll(job_id, logEl){
   if(pollTimer) clearInterval(pollTimer);
   pollTimer = setInterval(poll, 1000);
 }
+function stopPoll(){ if(pollTimer) clearInterval(pollTimer); pollTimer=null; }
 
-function stopPoll(){
-  if(pollTimer) clearInterval(pollTimer);
-  pollTimer = null;
-  currentJobId = null;
-  lastCount = 0;
+
+// --- PROJECTS ---
+async function refreshProjects(){
+  const res = await fetch("/api/projects");
+  const data = await res.json();
+  const sel = document.getElementById("projectSelect");
+  sel.innerHTML = "";
+  (data.projects||[]).forEach(p => sel.appendChild(new Option(p, p)));
 }
 
-// -------- Build job --------
 async function startBuild(){
-  clearLogs();
-  const name = document.getElementById("buildName").value.trim() || "my_app";
-  const task = document.getElementById("buildTask").value.trim();
-  if(!task){
-    document.getElementById("buildStatus").textContent = "Write a build task.";
-    return;
-  }
-  addLogs("logs", "=== Starting BUILD ===");
-  document.getElementById("buildStatus").textContent = "Running...";
-
-  try {
-    const res = await fetch("/api/job/build/start", {
-      method:"POST",
-      headers:{ "Content-Type":"application/json" },
-      body: JSON.stringify({ name, task })
-    });
+    const name = document.getElementById("buildName").value;
+    const task = document.getElementById("buildTask").value;
+    clearLogs();
+    const res = await fetch("/api/job/build/start", { method:"POST", body:JSON.stringify({name, task}) });
     const data = await res.json();
-    if(data.error){
-      addLogs("logs", "ERROR: " + data.error);
-      document.getElementById("buildStatus").textContent = data.error;
-      return;
-    }
     startPoll(data.job_id, "logs");
-  } catch (error) {
-    addLogs("logs", "ERROR: " + error.message);
-    document.getElementById("buildStatus").textContent = "Request failed";
-  }
 }
 
-// -------- Fix / Check jobs --------
 async function startCheck(){
-  clearLogs();
-  const project = document.getElementById("projectSelect").value;
-  if(!project){
-    document.getElementById("fixStatus").textContent = "Select a project.";
-    return;
-  }
-  addLogs("logs2", "=== Starting CHECK ===");
-  document.getElementById("fixStatus").textContent = "Running checks...";
-
-  try {
-    const res = await fetch("/api/job/check/start", {
-      method:"POST",
-      headers:{ "Content-Type":"application/json" },
-      body: JSON.stringify({ project })
-    });
+    const project = document.getElementById("projectSelect").value;
+    clearLogs();
+    const res = await fetch("/api/job/check/start", { method:"POST", body:JSON.stringify({project}) });
     const data = await res.json();
-    if(data.error){
-      addLogs("logs2", "ERROR: " + data.error);
-      document.getElementById("fixStatus").textContent = data.error;
-      return;
-    }
     startPoll(data.job_id, "logs2");
-  } catch (error) {
-    addLogs("logs2", "ERROR: " + error.message);
-    document.getElementById("fixStatus").textContent = "Request failed";
-  }
 }
 
 async function startFix(){
-  clearLogs();
-  const project = document.getElementById("projectSelect").value;
-  const instruction = document.getElementById("fixInstruction").value.trim() || "Fix failing checks. Keep tests.";
-  if(!project){
-    document.getElementById("fixStatus").textContent = "Select a project.";
-    return;
-  }
-  addLogs("logs2", "=== Starting FIX ===");
-  document.getElementById("fixStatus").textContent = "Fixing...";
+    const project = document.getElementById("projectSelect").value;
+    const instruction = document.getElementById("fixInstruction").value;
+    clearLogs();
+    const res = await fetch("/api/job/fix/start", { method:"POST", body:JSON.stringify({project, instruction}) });
+    const data = await res.json();
+    startPoll(data.job_id, "logs2");
+}
 
-  try {
-    const res = await fetch("/api/job/fix/start", {
-      method:"POST",
-      headers:{ "Content-Type":"application/json" },
-      body: JSON.stringify({ project, instruction })
+
+// --- SINGLE FILE ---
+async function uploadFile() {
+  const file = document.getElementById('fileUpload').files[0];
+  if(!file) return alert('Select file');
+  const fd = new FormData(); fd.append('file', file);
+
+  const res = await fetch('/api/upload/python', { method:'POST', body:fd });
+  const data = await res.json();
+  if(data.success) {
+      refreshUploadedFiles(data.path);
+  } else {
+      alert(data.error);
+  }
+}
+
+async function refreshUploadedFiles(selectPath = null) {
+  const res = await fetch('/api/files/uploaded');
+  const data = await res.json();
+  const sel = document.getElementById('uploadedFiles');
+  sel.innerHTML = "";
+  if(data.files.length === 0) sel.appendChild(new Option("(No files)", ""));
+
+  data.files.forEach(f => {
+      const opt = new Option(`${f.name} (${Math.round(f.size/1024)}KB)`, f.path);
+      sel.appendChild(opt);
+      if(selectPath && f.path === selectPath) opt.selected = true;
+  });
+
+  if(sel.value) loadFileContent(sel.value);
+}
+
+async function loadFileContent(path){
+    if(!path) return;
+    const res = await fetch(`/api/file/content?file_path=${encodeURIComponent(path)}`);
+    const data = await res.json();
+    if(data.content !== undefined) {
+        document.getElementById('codeEditor').value = data.content;
+    } else {
+        document.getElementById('codeEditor').value = "Error loading file.";
+    }
+}
+
+async function saveFile(){
+    const path = document.getElementById('uploadedFiles').value;
+    const content = document.getElementById('codeEditor').value;
+    if(!path) return;
+
+    document.getElementById('singleStatus').innerText = "Saving...";
+    const res = await fetch('/api/file/save', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({file_path: path, content: content})
     });
     const data = await res.json();
-    if(data.error){
-      addLogs("logs2", "ERROR: " + data.error);
-      document.getElementById("fixStatus").textContent = data.error;
-      return;
-    }
-    startPoll(data.job_id, "logs2");
-  } catch (error) {
-    addLogs("logs2", "ERROR: " + error.message);
-    document.getElementById("fixStatus").textContent = "Request failed";
-  }
-}
-
-// -------- Single File Functions --------
-async function uploadFile() {
-  const fileInput = document.getElementById('fileUpload');
-  const file = fileInput.files[0];
-  
-  if (!file) {
-    alert('Please select a Python file (.py)');
-    return;
-  }
-  
-  const formData = new FormData();
-  formData.append('file', file);
-  
-  addLogs("singleLogs", `📤 Uploading ${file.name}...`);
-  
-  try {
-    const response = await fetch('/api/upload/python', {
-      method: 'POST',
-      body: formData
-    });
-    
-    const result = await response.json();
-    
-    if (result.success) {
-      addLogs("singleLogs", `✅ Uploaded: ${result.filename}`);
-      refreshUploadedFiles();
-      
-      // Preview the uploaded file
-      const fileContent = await file.text();
-      document.getElementById('filePreview').value = fileContent;
+    if(data.success){
+        document.getElementById('singleStatus').innerHTML = "<span class='ok'>Saved!</span>";
+        setTimeout(() => document.getElementById('singleStatus').innerText = "", 2000);
     } else {
-      addLogs("singleLogs", `❌ Upload failed: ${result.error}`);
+        document.getElementById('singleStatus').innerHTML = "<span class='bad'>Save Failed: "+data.error+"</span>";
     }
-  } catch (error) {
-    addLogs("singleLogs", `❌ Upload error: ${error}`);
-  }
 }
 
-async function refreshUploadedFiles() {
-  try {
-    const response = await fetch('/api/files/uploaded');
-    const data = await response.json();
-    
-    const select = document.getElementById('uploadedFiles');
-    select.innerHTML = '';
-    
-    if (data.files && data.files.length > 0) {
-      data.files.forEach(file => {
-        const option = document.createElement('option');
-        option.value = file.path;
-        option.textContent = `${file.name} (${Math.round(file.size/1024)} KB)`;
-        select.appendChild(option);
-      });
-    } else {
-      const option = document.createElement('option');
-      option.value = '';
-      option.textContent = '(No uploaded files)';
-      select.appendChild(option);
-    }
-  } catch (error) {
-    console.error('Error refreshing files:', error);
-    addLogs("singleLogs", `Error refreshing files: ${error}`);
-  }
-}
+async function analyzeFile(){
+    const path = document.getElementById('uploadedFiles').value;
+    if(!path) return;
 
-async function analyzeFile() {
-  const select = document.getElementById('uploadedFiles');
-  const filePath = select.value;
-  
-  if (!filePath || filePath === '(No uploaded files)') {
-    alert('Please upload or select a file first');
-    return;
-  }
-  
-  clearSingleLogs();
-  addLogs("singleLogs", `🔍 Analyzing ${filePath}...`);
-  document.getElementById('singleStatus').textContent = 'Analyzing...';
-  
-  try {
-    const response = await fetch('/api/analyze/file', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ file_path: filePath })
+    // Auto-save before analyze
+    await saveFile();
+
+    clearSingleLogs();
+    addLogs("singleLogs", "🔍 Analyzing...");
+
+    const res = await fetch('/api/analyze/file', {
+        method:'POST',
+        body:JSON.stringify({file_path: path})
     });
-    
-    const data = await response.json();
-    
-    addLogs("singleLogs", `=== Analysis Results ===`);
-    
-    if (data.success) {
-      addLogs("singleLogs", '✅ All checks passed!');
-      document.getElementById('singleStatus').innerHTML = '<span class="ok">All checks passed</span>';
+    const data = await res.json();
+
+    if(data.success){
+        addLogs("singleLogs", "✅ All checks passed!");
+        document.getElementById('singleStatus').innerHTML = "<span class='ok'>Checks Pass</span>";
     } else {
-      addLogs("singleLogs", '❌ Issues found:');
-      document.getElementById('singleStatus').innerHTML = '<span class="bad">Issues found</span>';
-    }
-    
-    // Show detailed results
-    if (data.results) {
-      for (const [check, result] of Object.entries(data.results)) {
-        addLogs("singleLogs", `\n--- ${check} ---`);
-        addLogs("singleLogs", result.ok ? '✅ PASS' : '❌ FAIL');
-        if (result.output) {
-          addLogs("singleLogs", result.output);
+        addLogs("singleLogs", "❌ Issues found:");
+        let errs = "";
+        for(const [k,v] of Object.entries(data.results || {})){
+            if(!v.ok) {
+                addLogs("singleLogs", `[${k}] FAILED`);
+                if(v.output) {
+                    addLogs("singleLogs", v.output);
+                    errs += `=== ${k} ===\n${v.output}\n\n`;
+                }
+            }
         }
-      }
+        document.getElementById('singleErrorLog').value = errs;
+        document.getElementById('singleStatus').innerHTML = "<span class='bad'>Issues Found</span>";
     }
-    
-    // Update error log textarea with any errors found
-    let allErrors = '';
-    if (data.results) {
-      for (const [check, result] of Object.entries(data.results)) {
-        if (!result.ok && result.output) {
-          allErrors += `=== ${check} ===\n${result.output}\n\n`;
-        }
-      }
-    }
-    
-    if (allErrors) {
-      document.getElementById('singleErrorLog').value = allErrors;
-    }
-    
-  } catch (error) {
-    addLogs("singleLogs", `❌ Analysis error: ${error}`);
-    document.getElementById('singleStatus').textContent = 'Analysis failed';
-  }
 }
 
-async function fixSingleFile() {
-  const select = document.getElementById('uploadedFiles');
-  const filePath = select.value;
-  const errorLog = document.getElementById('singleErrorLog').value.trim();
-  const instruction = document.getElementById('singleInstruction').value.trim();
-  
-  if (!filePath || filePath === '(No uploaded files)') {
-    alert('Please upload or select a file first');
-    return;
-  }
-  
-  clearSingleLogs();
-  addLogs("singleLogs", `🔧 Fixing ${filePath}...`);
-  document.getElementById('singleStatus').textContent = 'Fixing...';
-  
-  try {
-    const response = await fetch('/api/fix/single', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        file_path: filePath,
-        error_log: errorLog,
-        instruction: instruction || 'Fix the errors in this Python file.'
-      })
+async function fixSingleFile(){
+    const path = document.getElementById('uploadedFiles').value;
+    if(!path) return;
+
+    // Auto-save
+    await saveFile();
+
+    const instruction = document.getElementById('singleInstruction').value;
+    const error_log = document.getElementById('singleErrorLog').value;
+
+    clearSingleLogs();
+    addLogs("singleLogs", "🔧 Agent Starting...");
+
+    const res = await fetch('/api/fix/single', {
+        method:'POST',
+        body:JSON.stringify({file_path: path, error_log, instruction})
     });
-    
-    const data = await response.json();
-    
-    if (data.error) {
-      addLogs("singleLogs", `❌ Error: ${data.error}`);
-      document.getElementById('singleStatus').textContent = 'Failed';
-      return;
-    }
-    
-    // Start polling for job status
-    startSinglePoll(data.job_id);
-    
-  } catch (error) {
-    addLogs("singleLogs", `❌ Fix request error: ${error}`);
-    document.getElementById('singleStatus').textContent = 'Request failed';
-  }
+    const data = await res.json();
+    startPoll(data.job_id, "singleLogs");
 }
 
-// Single file polling
-let singlePollTimer = null;
-let singleJobId = null;
-let singleLastCount = 0;
-
-function startSinglePoll(job_id) {
-  singleJobId = job_id;
-  singleLastCount = 0;
-  if (singlePollTimer) clearInterval(singlePollTimer);
-  singlePollTimer = setInterval(pollSingleJob, 1000);
+function clearSingleLogs(){
+    document.getElementById('singleLogs').innerHTML = "";
+    document.getElementById('singleStatus').innerText = "";
 }
 
-async function pollSingleJob() {
-  if (!singleJobId) return;
-  
-  try {
-    const response = await fetch('/api/job/status/' + singleJobId);
-    const job = await response.json();
-    
-    if (job.error) {
-      addLogs("singleLogs", "ERROR: " + job.error);
-      stopSinglePoll();
-      return;
-    }
-    
-    // Update logs
-    const logs = job.logs || [];
-    for (let i = singleLastCount; i < logs.length; i++) {
-      addLogs("singleLogs", logs[i]);
-    }
-    singleLastCount = logs.length;
-    
-    // Check job status
-    if (job.status === 'running') {
-      return;
-    }
-    
-    if (job.status === 'done') {
-      const result = job.result || {};
-      const success = result.success === true;
-      
-      if (success) {
-        addLogs("singleLogs", `✅ Fix completed successfully!`);
-        addLogs("singleLogs", `Notes: ${result.notes || 'No details'}`);
-        document.getElementById('singleStatus').innerHTML = '<span class="ok">Fix successful</span>';
-        
-        // Refresh file list and preview
-        setTimeout(() => {
-          refreshUploadedFiles();
-          // Load fixed file for preview
-          const select = document.getElementById('uploadedFiles');
-          if (select.value) {
-            fetch(select.value)
-              .then(response => response.text())
-              .then(text => {
-                document.getElementById('filePreview').value = text;
-              })
-              .catch(() => {});
-          }
-        }, 500);
-      } else {
-        addLogs("singleLogs", `❌ Fix failed: ${result.error || 'Unknown error'}`);
-        document.getElementById('singleStatus').innerHTML = '<span class="bad">Fix failed</span>';
-      }
-      
-      stopSinglePoll();
-      return;
-    }
-    
-    if (job.status === 'error') {
-      addLogs("singleLogs", "JOB ERROR: " + job.error);
-      stopSinglePoll();
-    }
-    
-  } catch (error) {
-    console.error('Poll error:', error);
-    stopSinglePoll();
-  }
-}
-
-function stopSinglePoll() {
-  if (singlePollTimer) clearInterval(singlePollTimer);
-  singlePollTimer = null;
-  singleJobId = null;
-  singleLastCount = 0;
-}
-
-function clearSingleLogs() {
-  document.getElementById('singleLogs').textContent = '';
-  document.getElementById('singleStatus').textContent = '';
-  document.getElementById('filePreview').value = '';
-}
-
-// Initialize uploaded files list on page load
-window.addEventListener('load', () => {
-  refreshUploadedFiles();
-  refreshProjects();
-});
-
-// Handle file preview when selection changes
-document.getElementById('uploadedFiles').addEventListener('change', function() {
-  const filePath = this.value;
-  if (filePath && filePath !== '(No uploaded files)') {
-    // For security, we can't directly fetch file:// URLs
-    // Instead, we'll fetch from the server
-    fetch('/api/files/uploaded')
-      .then(response => response.json())
-      .then(data => {
-        const file = data.files.find(f => f.path === filePath);
-        if (file) {
-          // We'll load a preview by fetching the file via another endpoint
-          // For now, just show the filename
-          document.getElementById('filePreview').value = `Selected: ${file.name}\n\nTo view content, upload a new file or use the analyze feature.`;
-        }
-      })
-      .catch(error => {
-        console.error('Error loading file info:', error);
-        document.getElementById('filePreview').value = 'Error loading file info';
-      });
-  } else {
-    document.getElementById('filePreview').value = '';
-  }
-});
+window.onload = function(){
+    refreshProjects();
+    refreshUploadedFiles();
+};
 </script>
-</body>
-</html>
